@@ -8,37 +8,37 @@ z2
 !i10f 100
 cModel Technology
 Z0 dC:/Users/planc/Desktop/modelsim
-Evvvf_cycloflex_tb
-Z1 w1772207614
+Ecycloflex_ft1248_trx
+Z1 w1772334332
 Z2 DPx4 ieee 11 numeric_std 0 22 :ASDNFgHXf_ih3J@9F3Ze1
 Z3 DPx3 std 6 textio 0 22 zE1`LPoLg^DX3Oz^4Fj1K3
 Z4 DPx4 ieee 14 std_logic_1164 0 22 eNV`TJ_GofJTzYa?f<@Oe1
 R0
-Z5 8vvvf_cycloflex_tb.vhdl
-Z6 Fvvvf_cycloflex_tb.vhdl
+Z5 8cycloflex_ft1248_trx.vhdl
+Z6 Fcycloflex_ft1248_trx.vhdl
 l0
-L5
-V6^@5=YEB8G<6E_WNF^Eg;3
-!s100 `HG4=J0A3^IaBOX7bf;no3
+L14
+VTVV;]mRoW@lDQETW5?bgI2
+!s100 TN7JSNZ2bi`m7V6a7W`J82
 Z7 OV;C;10.5b;63
 31
-Z8 !s110 1772208119
+Z8 !s110 1772343057
 !i10b 1
-Z9 !s108 1772208119.000000
-Z10 !s90 -93|vvvf_cycloflex_tb.vhdl|
-Z11 !s107 vvvf_cycloflex_tb.vhdl|
+Z9 !s108 1772343057.000000
+Z10 !s90 -reportprogress|300|-93|cycloflex_ft1248_trx.vhdl|
+Z11 !s107 cycloflex_ft1248_trx.vhdl|
 !i113 1
 o-93
 Z12 tExplicit 1 CvgOpt 0
-Asim
+Artl
 R2
 R3
 R4
-Z13 DEx4 work 17 vvvf_cycloflex_tb 0 22 6^@5=YEB8G<6E_WNF^Eg;3
-l59
-L8
-Z14 V7HeKR28cFFX_1mVZS9OE>1
-Z15 !s100 g49nKkKo=I@aCPYhWcF:H3
+DEx4 work 20 cycloflex_ft1248_trx 0 22 TVV;]mRoW@lDQETW5?bgI2
+l76
+L39
+VGlVf@LOd0Yh`hJF4oYXUM2
+!s100 jg98Ae`0ENaVY[>;o139g2
 R7
 31
 R8
@@ -49,89 +49,130 @@ R11
 !i113 1
 o-93
 R12
-Evvvf_cycloflex_top
-Z16 w1772208112
-Z17 DPx4 work 17 vvvf_inverter_pkg 0 22 5Hc<;BMPMZcjPz<_K_RY20
+Evvvf_cycloflex_tb
+Z13 w1772342947
 R2
 R3
 R4
 R0
-Z18 8vvvf_cycloflex_top.vhdl
-Z19 Fvvvf_cycloflex_top.vhdl
+Z14 8vvvf_cycloflex_tb.vhdl
+Z15 Fvvvf_cycloflex_tb.vhdl
 l0
-L6
-VU69]_e]D^R]H>NNTjD4JQ2
-!s100 @9;2_FlN^JW:;73C0_1Kd1
+L5
+V6^@5=YEB8G<6E_WNF^Eg;3
+!s100 `HG4=J0A3^IaBOX7bf;no3
 R7
 31
 R8
 !i10b 1
 R9
-Z20 !s90 -93|vvvf_cycloflex_top.vhdl|
-Z21 !s107 vvvf_cycloflex_top.vhdl|
+Z16 !s90 -reportprogress|300|-93|vvvf_cycloflex_tb.vhdl|
+Z17 !s107 vvvf_cycloflex_tb.vhdl|
+!i113 1
+o-93
+R12
+Asim
+R2
+R3
+R4
+DEx4 work 17 vvvf_cycloflex_tb 0 22 6^@5=YEB8G<6E_WNF^Eg;3
+l47
+L8
+Veihg4bQNX0Jzo6n>DPfH50
+!s100 GF<7J4P^XAAXe=MA[j<=53
+R7
+31
+R8
+!i10b 1
+R9
+R16
+R17
+!i113 1
+o-93
+R12
+Evvvf_cycloflex_top
+Z18 w1772341597
+Z19 DPx4 work 17 vvvf_inverter_pkg 0 22 i1D3IGAb@4;oJNOhkYCTX1
+R2
+R3
+R4
+R0
+Z20 8vvvf_cycloflex_top.vhdl
+Z21 Fvvvf_cycloflex_top.vhdl
+l0
+L6
+VZHak_l4::;0`BXGNe1kVT1
+!s100 RDhQ^mAXbi]TL[FlL5MYB0
+R7
+31
+R8
+!i10b 1
+R9
+Z22 !s90 -reportprogress|300|-93|vvvf_cycloflex_top.vhdl|
+Z23 !s107 vvvf_cycloflex_top.vhdl|
 !i113 1
 o-93
 R12
 Artl
-R17
+R19
 R2
 R3
 R4
-DEx4 work 18 vvvf_cycloflex_top 0 22 U69]_e]D^R]H>NNTjD4JQ2
-l88
-L40
-VmWe=S3SM9dX6o01`=m@nk2
-!s100 YN3k1A[zCn=AnhPI:5LTj3
+DEx4 work 18 vvvf_cycloflex_top 0 22 ZHak_l4::;0`BXGNe1kVT1
+l113
+L33
+VbR0ITDQ5zzOC6d0T^jD5;0
+!s100 Phjc`K:7_g=:KeVm6jU9e3
 R7
 31
 R8
 !i10b 1
 R9
-R20
-R21
+R22
+R23
 !i113 1
 o-93
 R12
 Evvvf_inverter
-Z22 w1772208109
-R17
+Z24 w1772329471
+R19
 R2
 R3
 R4
 R0
-Z23 8vvvf_inverter.vhdl
-Z24 Fvvvf_inverter.vhdl
+Z25 8vvvf_inverter.vhdl
+Z26 Fvvvf_inverter.vhdl
 l0
 L6
-V95:c9]bf5Ze[5kFBhFi`b0
-!s100 4eK=BjeOf9zRYHnA`Gi8<0
+VMg8[95Sh_Y`=d7YKm6kEV2
+!s100 ]5[AUJB^J2SLZG_mK9;JD1
 R7
 31
 R8
 !i10b 1
 R9
-Z25 !s90 -93|vvvf_inverter.vhdl|
-Z26 !s107 vvvf_inverter.vhdl|
+Z27 !s90 -reportprogress|300|-93|vvvf_inverter.vhdl|
+Z28 !s107 vvvf_inverter.vhdl|
 !i113 1
 o-93
 R12
 Artl
-R17
+R19
 R2
 R3
 R4
-DEx4 work 13 vvvf_inverter 0 22 95:c9]bf5Ze[5kFBhFi`b0
-l77
-L29
-VP<>:UTzNPQzMEdZaSlFda0
-!s100 VniIRilNHNaYMEgK2@dD92
+DEx4 work 13 vvvf_inverter 0 22 Mg8[95Sh_Y`=d7YKm6kEV2
+l52
+L23
+V<UH:8hh57]LBbFen2<k3c2
+!s100 ?5dcABZo5e435m;<h^F7N3
 R7
 31
 R8
 !i10b 1
 R9
-R25
-R26
+R27
+R28
 !i113 1
 o-93
 R12
@@ -139,40 +180,40 @@ Pvvvf_inverter_pkg
 R2
 R3
 R4
-Z27 w1772207960
+Z29 w1772213633
 R0
-Z28 8vvvf_inverter_pkg.vhdl
-Z29 Fvvvf_inverter_pkg.vhdl
+Z30 8vvvf_inverter_pkg.vhdl
+Z31 Fvvvf_inverter_pkg.vhdl
 l0
 L5
-V5Hc<;BMPMZcjPz<_K_RY20
-!s100 W5iGdjB:ZmW=`^0jUG^c10
+Vi1D3IGAb@4;oJNOhkYCTX1
+!s100 KV5::ZQO:cem^G<XEZI>e1
 R7
 31
 R8
 !i10b 1
 R9
-Z30 !s90 -93|vvvf_inverter_pkg.vhdl|
-Z31 !s107 vvvf_inverter_pkg.vhdl|
+Z32 !s90 -reportprogress|300|-93|vvvf_inverter_pkg.vhdl|
+Z33 !s107 vvvf_inverter_pkg.vhdl|
 !i113 1
 o-93
 R12
 Bbody
-R17
+R19
 R2
 R3
 R4
 l0
-L56
-VKVnK[e_4DZXk4<lcZVJVl1
-!s100 ]azH:KZ=cC8Fg;=jHQVJ^2
+L64
+VnDWELdNVTQd4mog9JRJSZ2
+!s100 CBkj6c;D??QK0BV5MSOD?0
 R7
 31
 R8
 !i10b 1
 R9
-R30
-R31
+R32
+R33
 !i113 1
 o-93
 R12

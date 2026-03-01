@@ -16,14 +16,16 @@ architecture sim of vvvf_cycloflex_tb is
             led_rgb_r   : out std_logic;
             led_rgb_g   : out std_logic;
             led_rgb_b   : out std_logic;
-            seg_display : out std_logic_vector(20 downto 0);
             pwm_u_high  : out std_logic;
             pwm_u_low   : out std_logic;
             pwm_v_high  : out std_logic;
             pwm_v_low   : out std_logic;
             pwm_w_high  : out std_logic;
             pwm_w_low   : out std_logic;
-            io_ext      : inout std_logic_vector(64 downto 0)
+            ft_ss_n     : out std_logic;
+            ft_sclk     : out std_logic;
+            ft_miso     : in  std_logic;
+            ft_miosio   : inout std_logic
         );
     end component;
 
@@ -32,11 +34,13 @@ architecture sim of vvvf_cycloflex_tb is
     signal btn_2        : std_logic := '1';
     signal led_green    : std_logic_vector(6 downto 0);
     signal led_rgb_r, led_rgb_g, led_rgb_b : std_logic;
-    signal seg_display  : std_logic_vector(20 downto 0);
     signal pwm_u_high, pwm_u_low : std_logic;
     signal pwm_v_high, pwm_v_low : std_logic;
     signal pwm_w_high, pwm_w_low : std_logic;
-    signal io_ext       : std_logic_vector(64 downto 0) := (others => 'Z');
+
+    signal ft_ss_n, ft_sclk : std_logic;
+    signal ft_miso         : std_logic := '1';
+    signal ft_miosio       : std_logic := 'Z';
 
     constant CLK_PERIOD : time := 20 ns;
 
@@ -46,11 +50,13 @@ begin
     port map (
         clk_50 => clk_50, btn_1 => btn_1, btn_2 => btn_2,
         led_green => led_green, led_rgb_r => led_rgb_r, led_rgb_g => led_rgb_g, led_rgb_b => led_rgb_b,
-        seg_display => seg_display,
         pwm_u_high => pwm_u_high, pwm_u_low => pwm_u_low,
         pwm_v_high => pwm_v_high, pwm_v_low => pwm_v_low,
         pwm_w_high => pwm_w_high, pwm_w_low => pwm_w_low,
-        io_ext => io_ext
+        ft_ss_n => ft_ss_n,
+        ft_sclk => ft_sclk,
+        ft_miso => ft_miso,
+        ft_miosio => ft_miosio
     );
 
     clk_process: process
@@ -62,17 +68,39 @@ begin
     stim_process: process
     begin
         wait for 100 ns;
-        -- Incrementar frecuencia
-        for i in 1 to 20 loop
-            btn_1 <= '0'; wait for 1 ms; btn_1 <= '1'; wait for 1 ms;
+        -- ft_miso a '0' indica a la FPGA que tenemos un dato listo para leer
+        ft_miso <= '0'; 
+        wait until ft_ss_n = '0';
+
+        -- FASE DE COMANDO: Esperamos 8 flancos de bajada (comando de 8 bits)
+        for i in 1 to 8 loop
+            wait until falling_edge(ft_sclk);
         end loop;
-        -- Incrementar voltaje
-        for i in 1 to 20 loop
-            btn_2 <= '0'; wait for 1 ms; btn_2 <= '1'; wait for 1 ms;
-        end loop;
-        wait for 100 ms;
-        report "Simulacion finalizada exitosamente";
-        wait;
+
+        -- FASE DE TURNAROUND: 1 flanco de bajada extra
+        wait until falling_edge(ft_sclk);
+        
+        -- DATA_XFER: Simulamos envío del byte x"AA" (170) -> freq_ref = 170 * 3 = 510 Hz
+        -- El chip FT220X pone el dato inmediatamente después del flanco de bajada
+        ft_miosio <= '1'; wait until falling_edge(ft_sclk); -- bit 7
+        ft_miosio <= '0'; wait until falling_edge(ft_sclk); -- bit 6
+        ft_miosio <= '1'; wait until falling_edge(ft_sclk); -- bit 5
+        ft_miosio <= '0'; wait until falling_edge(ft_sclk); -- bit 4
+        ft_miosio <= '1'; wait until falling_edge(ft_sclk); -- bit 3
+        ft_miosio <= '0'; wait until falling_edge(ft_sclk); -- bit 2
+        ft_miosio <= '1'; wait until falling_edge(ft_sclk); -- bit 1
+        ft_miosio <= '0'; wait until falling_edge(ft_sclk); -- bit 0
+        
+        -- Termina el byte, liberamos el bus (alta impedancia)
+        ft_miosio <= 'Z';
+        
+        -- Esperamos a que la FPGA termine y cierre la transacción
+        wait until ft_ss_n = '1';
+        ft_miso <= '1'; -- Buffer del FT220X vacío de nuevo
+        
+        report "====== TRAMA RX ENVIADA (0xAA) ======";
+        wait for 5 ms;
+        
     end process;
 
 end architecture sim;
