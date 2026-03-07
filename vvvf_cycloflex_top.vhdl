@@ -87,6 +87,15 @@ architecture rtl of vvvf_cycloflex_top is
 
     signal btn_1_sync, btn_2_sync : std_logic_vector(2 downto 0) := (others => '1');
 
+    -- Debounce de botones (10 ms a 50 MHz)
+    constant DEBOUNCE_TICKS : integer := 500_000;
+    signal btn_1_db     : std_logic := '1';
+    signal btn_2_db     : std_logic := '1';
+    signal btn_1_cnt    : integer range 0 to DEBOUNCE_TICKS := 0;
+    signal btn_2_cnt    : integer range 0 to DEBOUNCE_TICKS := 0;
+    signal btn_1_prev   : std_logic := '1';
+    signal btn_2_prev   : std_logic := '1';
+
     -- Parámetros de la curva V/f (Modo NM-02)
     constant VF_OFFSET : integer := 400;  -- Voltaje mínimo de arranque
     constant VF_SLOPE  : integer := 4;    -- Incremento de voltaje por punto de frecuencia
@@ -99,6 +108,14 @@ architecture rtl of vvvf_cycloflex_top is
     signal usb_tx_ready   : std_logic;
     signal usb_rx_data    : std_logic_vector(7 downto 0);
     signal usb_rx_valid   : std_logic;
+
+    -- Protocolo RX: espera [0xAA, dato] para rechazar basura
+    signal rx_has_sync    : std_logic := '0';
+
+    -- Timeout de control USB: si no llega comando valido en 500ms, botones retoman control
+    constant USB_TIMEOUT_TICKS : integer := 25_000_000;  -- 500ms a 50 MHz
+    signal usb_timeout_cnt     : integer range 0 to USB_TIMEOUT_TICKS := 0;
+    signal usb_active          : std_logic := '0';  -- '1' = USB tiene control
 
     -- ── Timer para telemetría  ────────────────────────────────────────────────
     -- Enviar telemetría cada ~1 ms para no saturar el bus y animar fluido
@@ -159,7 +176,7 @@ begin
     );
 
     -- ──────────────────────────────────────────────────────────────────────────
-    -- Control V/f + sincronización de botones
+    -- Control V/f + sincronización y debounce de botones
     -- ──────────────────────────────────────────────────────────────────────────
     process(clk_50)
         variable target_volt : integer;
@@ -169,27 +186,79 @@ begin
             btn_1_sync <= btn_1_sync(1 downto 0) & btn_1;
             btn_2_sync <= btn_2_sync(1 downto 0) & btn_2;
 
+            -- Debounce btn_1: espera 10 ms estable antes de aceptar cambio
+            if btn_1_sync(2) /= btn_1_db then
+                if btn_1_cnt = DEBOUNCE_TICKS then
+                    btn_1_db  <= btn_1_sync(2);
+                    btn_1_cnt <= 0;
+                else
+                    btn_1_cnt <= btn_1_cnt + 1;
+                end if;
+            else
+                btn_1_cnt <= 0;
+            end if;
+
+            -- Debounce btn_2
+            if btn_2_sync(2) /= btn_2_db then
+                if btn_2_cnt = DEBOUNCE_TICKS then
+                    btn_2_db  <= btn_2_sync(2);
+                    btn_2_cnt <= 0;
+                else
+                    btn_2_cnt <= btn_2_cnt + 1;
+                end if;
+            else
+                btn_2_cnt <= 0;
+            end if;
+
+            -- Registro previo para detección de flancos (debounced)
+            btn_1_prev <= btn_1_db;
+            btn_2_prev <= btn_2_db;
+
             -- Reset de seguridad: presionar ambos botones simultáneamente
-            if btn_1_sync(2) = '0' and btn_2_sync(2) = '0' then
+            if btn_1_db = '0' and btn_2_db = '0' then
                 reset           <= '1';
                 freq_ref_sig    <= (others => '0');
                 voltage_ref_sig <= (others => '0');
+                rx_has_sync     <= '0';
             else
                 reset <= '0';
 
-                -- Control de frecuencia por recepción USB (FT1248 RX)
-                -- Multiplicamos el byte (0-255) por 3 (=> 0 a 765 Hz) para actualizar la referencia
-                if usb_rx_valid = '1' then
-                    freq_ref_sig <= to_unsigned(to_integer(unsigned(usb_rx_data)) * 3, 10);
+                -- Timeout USB: contador regresivo; se recarga con cada comando valido
+                if usb_timeout_cnt > 0 then
+                    usb_timeout_cnt <= usb_timeout_cnt - 1;
+                    usb_active <= '1';
                 else
-                    -- Control de frecuencia (flanco de subida en señal de botón)
-                    if btn_1_sync(2) = '1' and btn_1_sync(1) = '0' then  -- ACELERADOR
+                    usb_active <= '0';
+                    rx_has_sync <= '0';  -- reset framing si USB inactivo
+                end if;
+
+                -- Control de frecuencia por recepción USB (protocolo: [0xAA, freq_byte])
+                if usb_rx_valid = '1' then
+                    if rx_has_sync = '0' then
+                        -- Esperando byte de sincronización
+                        if usb_rx_data = x"AA" then
+                            rx_has_sync <= '1';
+                        end if;
+                    else
+                        -- Byte de dato valido: aplicar frecuencia y recargar timeout
+                        rx_has_sync     <= '0';
+                        usb_timeout_cnt <= USB_TIMEOUT_TICKS;
+                        usb_active      <= '1';
+                        freq_ref_sig    <= to_unsigned(to_integer(unsigned(usb_rx_data)) * 3, 10);
+                    end if;
+                end if;
+
+                -- Botones: solo actuan si USB no tiene control activo
+                if usb_active = '0' then
+                    if btn_1_prev = '1' and btn_1_db = '0' then  -- ACELERADOR
                         if freq_ref_sig < 900 then
                             freq_ref_sig <= freq_ref_sig + 10;
                         end if;
-                    elsif btn_2_sync(2) = '1' and btn_2_sync(1) = '0' then  -- DESACELERADOR
-                        if freq_ref_sig > 0 then
+                    elsif btn_2_prev = '1' and btn_2_db = '0' then  -- DESACELERADOR
+                        if freq_ref_sig >= 10 then
                             freq_ref_sig <= freq_ref_sig - 10;
+                        else
+                            freq_ref_sig <= (others => '0');  -- clamp a 0
                         end if;
                     end if;
                 end if;
