@@ -22,3 +22,34 @@
 /vvvf_ramp_power.wav
 /vvvf_ramp_smooth.wav
 /vvvf_ramp_very_smooth.wav
+# Simulación
+/sim/build/
+/work/
+*.cf
+*.o
+*.ghw
+*.vcd
+transcript
+vsim.wlf
+*.wlf
+
+# Quartus
+/quartus/db/
+/quartus/incremental_db/
+/quartus/output_files/
+/quartus/*.qpf
+/quartus/*.qsf
+/quartus/*.qws
+/quartus/*.rpt
+/quartus/*.summary
+/quartus/*.smsg
+/quartus/*.done
+/quartus/*.jdi
+/quartus/*.pin
+/quartus/*.sld
+/quartus/greybox_tmp/
+/quartus/simulation/
+
+# Python
+__pycache__/
+/modelsim.log

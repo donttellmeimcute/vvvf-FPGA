@@ -1,141 +1,133 @@
-# Especificaciones Técnicas - Inversor VVVF
+# Especificaciones técnicas — VVVF CycloFlex
 
-## Parámetros Reales de Trenes NM-02/TS
+## 1. Referencias de entrada del núcleo (`vvvf_inverter`)
 
-Este documento documenta los parámetros actualizados para coincidir con inversores VVVF reales usados en trenes metropolitanos.
+| Puerto | Bits | Unidad |
+|---|---|---|
+| `freq_ref` | 10 | 0.1 Hz por LSB (900 = 90.0 Hz) |
+| `voltage_ref` | 12 | índice de modulación: 4095 = 1.0 (×1.1547 con SVPWM) |
+| `sync_n` | 7 | 0 = portadora asíncrona; N = N pulsos por ciclo |
+| `carrier_hz` | 13 | Hz de la portadora asíncrona |
+| `enable` | 1 | '0' apaga los 6 IGBTs |
 
-### Rango de Frecuencias
+## 2. Síntesis digital directa (DDS)
 
-| Parámetro | Valor | Descripción |
-|-----------|-------|-------------|
-| **Frecuencia Fundamental Min** | 0 Hz | Tren parado |
-| **Frecuencia Fundamental Max** | ~90 Hz | Velocidad de sincronismo del motor |
-| **Voltaje de Bus** | 750 V CD | Catenaria/Barra guía |
-
-### Portadora PWM (IGBT)
-
-| Parámetro | Valor | Descripción |
-|-----------|-------|-------------|
-| **Portadora Mínima** | 1500 Hz | Inicio, sonido más grave |
-| **Portadora Máxima** | 3500 Hz | Crucero, menos pérdidas |
-| **Tipo de Conmutación** | Rampa Triangular | Modulación PWM sinusoidal |
-| **Dead-Time IGBT** | 4 µs | Protección anti-cortocircuito |
-
-### Cálculo de Portadora
-
-El diseño implementa escalado variable de la portadora según `freq_ref`:
-
-```vhdl
-carrier_period = 33333 - (freq_ref * 21)
-f_carrier = 50MHz / carrier_period
-```
-
-**Ejemplos prácticos:**
-- freq_ref = 0:   carrier_period = 33333 ns → f_carrier ≈ **1500 Hz**
-- freq_ref = 900: carrier_period = 14433 ns → f_carrier ≈ **3463 Hz**
-
-### Modulación Sinusoidal
-
-El inversor genera 3 sinusoides desfasadas 120° que modulan la portadora PWM:
+Acumulador de fase de **30 bits** a 50 MHz:
 
 ```
-Phase U: sin(ωt)
-Phase V: sin(ωt - 120°)
-Phase W: sin(ωt - 240°)
+inc   = round(freq_ref · 562950 / 2^18)          ( = f · 2^30 / 50 MHz )
+θ    += inc                                       (mod 2^30, cada ciclo)
+f_out = inc · 50 MHz / 2^30                       resolución 0.047 Hz
 ```
 
-Donde ω = 2π × f_fundamental
+| freq_ref | f pedida | inc | f real |
+|---|---|---|---|
+| 50 | 5.0 Hz | 107 | 4.98 Hz |
+| 500 | 50.0 Hz | 1074 | 50.01 Hz |
+| 900 | 90.0 Hz | 1933 | 90.01 Hz |
 
-### DDS (Direct Digital Synthesis)
+*(La versión anterior usaba `freq_ref·537 >> 10` sobre 28 bits: 900 → 87.7 Hz.)*
 
-La frecuencia fundamental se genera mediante un acumulador de fase:
+Las fases V y W se obtienen sumando ∓round(2^30/3) al acumulador, por lo que el desfase es 120° con error < 10⁻⁶ grados (antes: desplazamientos de 85/170 sobre 256 puntos = 119.5°/239.1°).
 
-```vhdl
-inc_temp = freq_ref * 537
-increment = inc_temp >> 10  -- Upper 10 bits
-f_fundamental = (increment * 50MHz) / 2^28
+La tabla seno tiene **1024 puntos × 12 bits con signo** (±2047), generada en elaboración con `math_real` y leída de forma síncrona (Quartus la coloca en bloques M9K).
+
+## 3. Portadora
+
+Triangular de 16 bits derivada de un acumulador de fase de portadora `φc`:
+
+```
+tri = φc[28:13]            si φc < 2^29   (subida)
+tri = 65535 − φc[28:13]    si φc ≥ 2^29   (bajada)
 ```
 
-**Ejemplos:**
-- freq_ref = 0:   f_fundamental = 0 Hz
-- freq_ref = 50:  f_fundamental ≈ 4.8 Hz
-- freq_ref = 200: f_fundamental ≈ 19.4 Hz
-- freq_ref = 450: f_fundamental ≈ 43.6 Hz
-- freq_ref = 900: f_fundamental ≈ 87.7 Hz
+* **Asíncrona**: `φc += round(carrier_hz · 87961 / 2^12)` (= f_c·2^30/50 MHz).
+* **Síncrona N pulsos**: `φc = N·θ + 2^28`, mantenido exacto incrementándolo con `N·inc` en el mismo ciclo que θ y re-enganchado (una multiplicación) cuando cambia N. El desfase de ¼ de portadora alinea picos/valles con θ = 90°, dando simetría de cuarto de onda (sin armónicos pares). Con N múltiplo de 3, las tres fases ven el mismo patrón desplazado 120°.
 
-### Sonido Resultante
+`pwm_freq_out` es una onda cuadrada a la frecuencia de portadora.
 
-El inversor produce sonido mediante dos componentes principales:
+> Corrección respecto a la versión anterior: el contador triangular contaba `33333` ciclos por **semiperiodo**, así que la portadora real era la mitad de la documentada (750–1730 Hz en lugar de 1.5–3.5 kHz). Ahora la frecuencia es la especificada.
 
-1. **Portadora PWM** (1.5-3.5 kHz)
-   - Genera el "chirrido" característico
-   - Frecuencia alta y audible
-   - Responsable del tono principal
+## 4. Modulación
 
-2. **Modulación de Envolvente** (0-90 Hz)
-   - Controla la amplitud del PWM
-   - Baja frecuencia, audible como cambio de tono
-   - Proporciona la cadencia del ascensor
+En cada **pico y valle** de la portadora (muestreo regular asimétrico) un secuenciador de 5 ciclos, con una ROM y un multiplicador compartidos, calcula:
 
-### Espectrograma Esperado
+```
+d_x  = seno(θ_x) · A / 256                     A = voltage_ref · 4729/4096 (SVPWM) o voltage_ref
+off  = (max(d_u,d_v,d_w) + min(d_u,d_v,d_w)) / 2       (inyección de secuencia cero, sólo SVPWM)
+thr_x = 32768 + d_x − off                     saturado a 0 / 65536 cerca de los extremos
+alto_x = '1' cuando tri < thr_x
+```
+
+* La modulación está **centrada** en 50 %: con tensión 0 las tres ramas conmutan al 50 % (tensión de línea nula), en vez de dejar todos los IGBTs bajos encendidos con un modo común variable.
+* La inyección min-max equivale a SVPWM: con `voltage_ref` = 4095 la amplitud de la fundamental de fase es 0.577·Vdc (máximo lineal), un 15.5 % más que la SPWM senoidal.
+* Amplitud de la fundamental de cada rama (verificada por Fourier en simulación): `m/2 · Vdc`, con `m = voltage_ref/4095 · 1.1547`.
+
+## 5. Tiempo muerto y pulso mínimo (`vvvf_deadtime`)
+
+Máquina de 3 estados por rama (`DEAD`, `HIGH`, `LOW`):
+
+* Al apagar un IGBT, ambos permanecen apagados **DEADTIME_CLKS = 200 ciclos (4 µs)** antes de encender el complementario.
+* Un IGBT encendido permanece así al menos **MIN_PULSE_CLKS (4 µs)**: los pulsos más cortos que el tiempo de conmutación se alargan en vez de generar una conmutación incompleta.
+* `enable = '0'` apaga ambos de inmediato; al re-habilitar se espera de nuevo el tiempo muerto.
+
+## 6. Perfiles de modulación (`vvvf_pattern`)
+
+| Perfil | Tramos (frecuencia → modo) |
+|---|---|
+| 0 | 0–90 Hz: async, f_c = 1500 + 2000·f/90 Hz |
+| 1 | <10 Hz async 400 Hz · 10–20 Hz 27P · 20–30 Hz 15P · 30–40 Hz 9P · 40–55 Hz 5P · ≥55 Hz 3P |
+| 2 | <38 Hz async 1 kHz · 38–50 Hz 9P · 50–62 Hz 5P · ≥62 Hz 3P |
+| 3 | async fijo 2 kHz |
+
+Subir de tramo ocurre al cruzar la frontera; bajar requiere 1 Hz por debajo (histéresis).
+
+**Sonido**: en modo asíncrono se escucha la portadora (tono fijo o que sube con la velocidad). En modo síncrono la portadora es N·f, así que el tono sube con la velocidad y "salta" hacia abajo en cada cambio de N — el característico escalonado de los trenes GTO.
+
+## 7. Control (`vvvf_cycloflex_top`)
+
+* **Rampa**: la frecuencia real avanza 0.1 Hz cada `50 MHz / (10·G_RAMP_HZ_PER_S)` ciclos (5 Hz/s por defecto).
+* **Curva V/f**: `voltage_ref = min(4095, 400 + 4·freq_ref)`; 0 a 0 Hz. Con SVPWM la tensión máxima se alcanza a 92 Hz.
+* **Habilitación**: el inversor conmuta mientras la frecuencia real o la consigna sean distintas de 0.
+* **Paro de emergencia**: ambos botones → `enable = '0'`, frecuencia a 0 sin rampa.
+* **Reset de encendido**: 65 536 ciclos (1.3 ms).
+
+## 8. USB — FT1248 1-bit (`cycloflex_ft1248_trx`)
+
+Según DS_FT232H §4.6.2 y DS_FT221X §5 (CPOL = 0, CPHA = 1, MSB primero), SCLK = 1 MHz:
+
+```
+SS_n inactivo:  MISO = RXF# (0 = hay datos)   MIOSIO = TXE# (0 = hay espacio)
+SS_n activo:    7 ciclos de comando (CMD3 x x CMD2 x CMD1 CMD0; write = 0, read = 1)
+                1 ciclo de turnaround
+                8 ciclos de datos B7..B0; MISO = ACK (0) / NAK (1)
+Datos: se ponen en el flanco de subida y se muestrean en el de bajada.
+```
+
+* Lecturas y escrituras se alternan si ambas están pendientes.
+* Un NAK aborta la transacción; un byte de escritura con NAK se reintenta.
+* El maestro suelta MIOSIO medio periodo después del último muestreo (respeta el *hold* del FT220X) y antes de subir SS_n.
+* Supone el FT220X en modo FT1248 con el estado de buffers visible durante la inactividad (opción de la MTP, configurable con FT_PROG) y bit order MSB primero. Si la placa tuviera esa opción desactivada, RXF#/TXE# se leerían siempre en '1' y no habría transferencias.
+
+Capacidad: ~17 µs por byte → ~55 kB/s en cada sentido; la telemetría usa 3 kB/s.
+
+## 9. Recursos
+
+Comprobación de síntesis con **Yosys + GHDL** (`synth`, mapeo genérico a LUT de 4 entradas, sin bloques DSP ni M9K): **3 575 LUT4 y 719 flip-flops**, sin latches, con la tabla seno inferida como ROM 1024×12 y MIOSIO como buffer triestado. Es una cota superior: Quartus coloca la tabla seno en 2 bloques M9K y los multiplicadores en bloques DSP, así que el uso real de elementos lógicos será menor (el 10CL016 tiene 15 408). Para las cifras exactas y el análisis de tiempos compila con `quartus/create_project.tcl`.
+
+Los caminos más largos (sumas de 30 bits, el producto N·inc de la portadora síncrona y el multiplicador 12×13 del secuenciador) deberían cumplir 50 MHz con margen; confírmalo en el reporte de TimeQuest tras compilar.
+
+## 10. Sonido resultante (perfil 0)
 
 ```
 Frecuencia
-    |
-3.5kHz ├─ ××××××××××××××××   ← Portadora máxima
-    |  ×××××××××××××××
-2.0kHz ├─ ×××××××××××         ← Rango típico
-    |  ×××××××
-1.5kHz ├─ ××××               ← Portadora mínima
-    |
-  90Hz ├─ ▓▓▓▓▓▓▓▓▓          ← Fundamental máxima
-    |  ▓▓▓▓▓▓
-    0  └─────────────────────► Tiempo
-           Aceleración
+ 3.5 kHz ┤                        ×××××××   ← portadora a 90 Hz
+         │               ×××××××××
+ 2.5 kHz ┤        ×××××××                    ← portadora a 45 Hz
+         │ ×××××××
+ 1.5 kHz ┤×                                  ← portadora a 0 Hz
+         │
+   90 Hz ┤                        ▓▓▓▓▓▓▓   ← fundamental
+         │        ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+    0    └──────────────────────────────────► tiempo (aceleración a 5 Hz/s)
 ```
-
-### Comparación VHDL vs Python
-
-Los cálculos están sincronizados entre VHDL y Python:
-
-```
-VHDL (vvvf_inverter.vhdl):
-  carrier_period <= 33333 - (freq_ref * 21);
-
-Python (vvvf_ramp.py, vvvf_audio_simulator.py, vvvf_interactive.py):
-  carrier_period = 33333 - (freq_ref * 21)
-  f_carrier = 50_000_000 / carrier_period
-```
-
-### Parámetros de Configuración
-
-| Archivo | Constante | Valor | Propósito |
-|---------|-----------|-------|----------|
-| `vvvf_inverter_pkg.vhdl` | `CLK_FREQ` | 50 MHz | Reloj del FPGA |
-| `vvvf_inverter_pkg.vhdl` | `PWM_FREQ_MIN` | 1500 Hz | Documentación |
-| `vvvf_inverter_pkg.vhdl` | `PWM_FREQ_MAX` | 3500 Hz | Documentación |
-| `vvvf_inverter_pkg.vhdl` | `MAX_VOLTAGE` | 4095 | Rango de voltage_ref (12 bits) |
-| `vvvf_inverter_pkg.vhdl` | `MAX_FREQ_REF` | 900 | Máximo freq_ref |
-| `vvvf_inverter_pkg.vhdl` | `DEADTIME_NS` | 4000 | Protección IGBT |
-
-### Validación de Sonido
-
-El audio generado debe cumplir:
-
-✓ **Inicio**: Sonido grave y suave (1500 Hz, 5 Hz)
-✓ **Aceleración**: Tono que sube progresivamente
-✓ **Crucero**: Sonido agudo estable (3500 Hz, 90 Hz)
-✓ **Timbre**: Chirrido característico de inversor IGBT
-
-### Referencias Técnicas
-
-- **Tipo de Inversor**: VVVF (Variable Voltage Variable Frequency)
-- **Topología**: Puente Trifásico Completo (6 IGBTs)
-- **Aplicación Real**: Trenes metropolitanos NM-02, TS serie
-- **Modulación**: PWM Sinusoidal con Portadora Triangular
-
----
-
-**Última actualización**: 2026-02-27
-**Diseño**: CycloFlex FPGA (50 MHz native)
-**Parámetros validados contra**: Inversores IGBT reales (1.5-3.5 kHz, 0-90 Hz)

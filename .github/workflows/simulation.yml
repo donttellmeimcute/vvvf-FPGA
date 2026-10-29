@@ -1,0 +1,43 @@
+name: Simulación VHDL
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  ghdl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar GHDL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ghdl
+
+      - name: Ejecutar testbenches
+        run: GHDL=ghdl ./run_tests.sh
+
+      - name: Guardar logs de simulación
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-logs
+          path: sim/build/*.log
+          if-no-files-found: ignore
+
+  synth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Yosys + GHDL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ghdl yosys yosys-plugin-ghdl
+
+      - name: Comprobar sintetizabilidad
+        run: ./synth_check.sh
